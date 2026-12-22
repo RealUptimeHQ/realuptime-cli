@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0 (2026-12-22)
+
+
+### Features
+
+* **release:** publish-cli-go --verify checks the published binaries, signature and Homebrew formula (REA-1174)
+
+
+### Bug Fixes
+
+* **deps:** golang.org/x/net 0.65.0 and vite 8.3.8 clear the gate's advisories (REA-2163)
+
 ## 0.4.0 (2026-11-13)
 
 
