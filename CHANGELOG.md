@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 (2026-12-23)
+
+
+### Bug Fixes
+
+* apply edits a monitor's url and interval in place, keeping its id and history (REA-2179)
+
 ## 0.5.0 (2026-12-22)
 
 

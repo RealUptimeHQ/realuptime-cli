@@ -23,7 +23,7 @@ npm, from the signed release tarball on GitHub:
 
 <!-- x-release-please-start-version -->
 ```bash
-version=0.5.0
+version=0.5.1
 npm install -g "https://github.com/RealUptimeHQ/realuptime-cli/releases/download/cli-$version/realuptime-cli-$version.tgz"
 ```
 <!-- x-release-please-end -->

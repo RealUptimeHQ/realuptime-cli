@@ -1,6 +1,6 @@
 {
   "name": "@realuptime/cli",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Command-line client for the RealUptime REST API and the public outage endpoint. Zero dependencies, Node 22+.",
   "license": "MIT",
   "type": "module",
