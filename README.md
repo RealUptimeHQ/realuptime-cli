@@ -146,14 +146,13 @@ realuptime validate -f realuptime.yaml               # offline parse + validate
 realuptime apply -f realuptime.yaml --dry-run        # plan; exit 2 if changes pending
 realuptime apply -f realuptime.yaml                  # create / update
 realuptime apply -f realuptime.yaml --prune --yes    # also delete http checks not in the file
-realuptime apply -f realuptime.yaml --allow-replace  # accept delete+recreate for url/intervalSeconds
 ```
 
 Exit codes: 0 ok or nothing to do, 1 error, 2 dry-run drift. `name` is the
-match key. Regions and assertions update in place; a change to `url` or
-`intervalSeconds` is a `replace`, refused without `--allow-replace`. Non-http
-checks are never touched. A definition file declares `checks` only: status
-pages, components and channels are created with the commands above.
+match key. Every other field updates in place, so a monitor keeps its id and
+history. `--allow-replace` is still accepted and does nothing. Non-http checks
+are never touched. A definition file declares `checks` only: status pages,
+components and channels are created with the commands above.
 
 ## Terraform export
 
