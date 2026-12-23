@@ -58,17 +58,28 @@ function sortRegions(regions) {
 export function desiredRegions(def) {
     return def.regions ? sortRegions(def.regions) : [...DEFAULT_CHECK_REGIONS];
 }
+/** The form the API stores a url in, so "https://example.com" in a file
+ * matches "https://example.com/" on the account. Anything that does not
+ * parse is compared as it is. */
+function storedUrl(url) {
+    if (typeof url !== "string")
+        return url;
+    try {
+        return new URL(url).href;
+    }
+    catch {
+        return url;
+    }
+}
 export function diffCheck(desired, observed) {
     const changes = [];
-    let needsReplace = false;
-    if (desired.url !== observed.url) {
+    const patchUrl = storedUrl(desired.url) !== storedUrl(observed.url);
+    if (patchUrl)
         changes.push({ field: "url", from: observed.url, to: desired.url });
-        needsReplace = true;
-    }
-    if (desired.intervalSeconds !== undefined && desired.intervalSeconds !== observed.intervalSeconds) {
+    // The API stores a whole number of seconds.
+    const patchInterval = desired.intervalSeconds !== undefined && Math.round(desired.intervalSeconds) !== observed.intervalSeconds;
+    if (patchInterval)
         changes.push({ field: "intervalSeconds", from: observed.intervalSeconds, to: desired.intervalSeconds });
-        needsReplace = true;
-    }
     const wantRegions = desiredRegions(desired);
     const haveRegions = observed.regions ?? [];
     const patchRegions = !sameRegionSet(wantRegions, haveRegions);
@@ -90,7 +101,7 @@ export function diffCheck(desired, observed) {
             changes.push({ field, from: have[field], to: want[field] });
         }
     }
-    return { changes, patchRegions, patchLatency, patchAssertions, needsReplace };
+    return { changes, patchUrl, patchInterval, patchRegions, patchLatency, patchAssertions };
 }
 export function buildPlan(definition, rows, options) {
     const actions = [];
@@ -124,11 +135,8 @@ export function buildPlan(definition, rows, options) {
         if (diff.changes.length === 0) {
             actions.push({ kind: "noop", name: desired.name, id: match.id });
         }
-        else if (diff.needsReplace) {
-            actions.push({ kind: "replace", name: desired.name, id: match.id, changes: diff.changes, desired });
-        }
         else {
-            actions.push({ kind: "update", name: desired.name, id: match.id, changes: diff.changes, patchRegions: diff.patchRegions, patchLatency: diff.patchLatency, patchAssertions: diff.patchAssertions, desired });
+            actions.push({ kind: "update", name: desired.name, id: match.id, changes: diff.changes, patchUrl: diff.patchUrl, patchInterval: diff.patchInterval, patchRegions: diff.patchRegions, patchLatency: diff.patchLatency, patchAssertions: diff.patchAssertions, desired });
         }
     }
     for (const row of rows) {
@@ -158,9 +166,9 @@ function fmt(value) {
         return `[${value.join(", ")}]`;
     return JSON.stringify(value);
 }
-/** The human plan. Stable prefixes (`+ ~ ! - =` and `?` for notes) so a
+/** The human plan. Stable prefixes (`+ ~ - =` and `?` for notes) so a
  * reader can scan it the way they'd scan a terraform plan. */
-export function renderPlan(plan, opts) {
+export function renderPlan(plan) {
     const lines = [];
     const s = plan.summary;
     lines.push(`Plan: ${s.create} to create, ${s.update} to update, ${s.replace} to replace, ${s.delete} to delete, ${s.noop} unchanged.`);
@@ -174,17 +182,6 @@ export function renderPlan(plan, opts) {
                 for (const c of action.changes)
                     lines.push(`      ${c.field}: ${fmt(c.from)} -> ${fmt(c.to)}`);
                 break;
-            case "replace": {
-                const why = action.changes
-                    .filter((c) => c.field === "url" || c.field === "intervalSeconds")
-                    .map((c) => c.field)
-                    .join(", ");
-                const how = opts.allowReplace ? "delete and recreate; history and id are lost" : "run with --allow-replace to delete and recreate it, losing its history and id";
-                lines.push(`  ! check "${action.name}" (replace: ${why} changed and the API has no edit endpoint for it; ${how})`);
-                for (const c of action.changes)
-                    lines.push(`      ${c.field}: ${fmt(c.from)} -> ${fmt(c.to)}`);
-                break;
-            }
             case "delete":
                 lines.push(`  - check "${action.name}" (delete, --prune)`);
                 break;

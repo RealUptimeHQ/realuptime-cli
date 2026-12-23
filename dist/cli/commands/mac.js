@@ -14,7 +14,7 @@ import { buildPlan, planHasChanges, renderPlan } from "../mac/plan.js";
  */
 /** Exit codes, chosen so a CI step can branch on them:
  *   0  success (applied, or nothing to do, or --dry-run with no changes)
- *   1  error (invalid file, API refusal, plan error, replace refused)
+ *   1  error (invalid file, API refusal, plan error, --prune without --yes)
  *   2  --dry-run found pending changes (the "drift detected" signal) */
 export const EXIT = { ok: 0, error: 1, changes: 2 };
 function requireFile(flags, usage) {
@@ -52,38 +52,33 @@ export async function applyCommand(ctx, flags) {
     const dryRun = flagBoolean(flags, "dry-run");
     const prune = flagBoolean(flags, "prune");
     const yes = flagBoolean(flags, "yes");
-    const allowReplace = flagBoolean(flags, "allow-replace");
+    // --allow-replace is accepted and changes nothing: every edit is in place.
     const definition = await loadDefinition(ctx, file);
     const rows = await fetchChecks(ctx.client);
     const plan = buildPlan(definition, rows, { prune });
     if (plan.errors.length > 0) {
-        ctx.stdout(ctx.json ? JSON.stringify({ plan, applied: null }, null, 2) : renderPlan(plan, { allowReplace }));
+        ctx.stdout(ctx.json ? JSON.stringify({ plan, applied: null }, null, 2) : renderPlan(plan));
         ctx.stderr(`Cannot apply: ${plan.errors.length} problem${plan.errors.length === 1 ? "" : "s"} with the plan (see above).`);
         return EXIT.error;
     }
     if (dryRun) {
-        ctx.stdout(ctx.json ? JSON.stringify({ plan, applied: null, dryRun: true }, null, 2) : `${renderPlan(plan, { allowReplace })}\n(dry run; nothing applied)`);
+        ctx.stdout(ctx.json ? JSON.stringify({ plan, applied: null, dryRun: true }, null, 2) : `${renderPlan(plan)}\n(dry run; nothing applied)`);
         return planHasChanges(plan) ? EXIT.changes : EXIT.ok;
     }
     if (!planHasChanges(plan)) {
-        ctx.stdout(ctx.json ? JSON.stringify({ plan, applied: { steps: [], ok: true } }, null, 2) : `${renderPlan(plan, { allowReplace })}\nNothing to apply.`);
+        ctx.stdout(ctx.json ? JSON.stringify({ plan, applied: { steps: [], ok: true } }, null, 2) : `${renderPlan(plan)}\nNothing to apply.`);
         return EXIT.ok;
     }
     if (plan.summary.delete > 0 && !yes) {
-        ctx.stdout(ctx.json ? JSON.stringify({ plan, applied: null }, null, 2) : renderPlan(plan, { allowReplace }));
+        ctx.stdout(ctx.json ? JSON.stringify({ plan, applied: null }, null, 2) : renderPlan(plan));
         ctx.stderr(`--prune would delete ${plan.summary.delete} check${plan.summary.delete === 1 ? "" : "s"}; re-run with --yes to confirm.`);
         return EXIT.error;
     }
-    if (plan.summary.replace > 0 && !allowReplace) {
-        ctx.stdout(ctx.json ? JSON.stringify({ plan, applied: null }, null, 2) : renderPlan(plan, { allowReplace }));
-        ctx.stderr(`${plan.summary.replace} check${plan.summary.replace === 1 ? "" : "s"} would be deleted and recreated; re-run with --allow-replace to accept losing their history, or revert the url/intervalSeconds change.`);
-        return EXIT.error;
-    }
-    const result = await applyPlan(ctx.client, plan, { allowReplace });
+    const result = await applyPlan(ctx.client, plan);
     if (ctx.json)
         ctx.stdout(JSON.stringify({ plan, applied: result }, null, 2));
     else
-        ctx.stdout(`${renderPlan(plan, { allowReplace })}\n${renderApplyResult(result)}`);
+        ctx.stdout(`${renderPlan(plan)}\n${renderApplyResult(result)}`);
     return result.ok ? EXIT.ok : EXIT.error;
 }
 export async function exportCommand(ctx, flags) {

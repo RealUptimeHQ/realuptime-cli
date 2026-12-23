@@ -27,9 +27,18 @@ export function assertionsBody(desired) {
             body[field] = desired[field];
     return body;
 }
-const ORDER = { delete: 0, replace: 1, create: 2, update: 3, noop: 4 };
-export async function applyPlan(client, plan, opts) {
-    const ordered = [...plan.actions].filter((a) => a.kind !== "noop").sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
+/** A 30-second check counts more toward the plan's limit, so slowing one
+ * frees allowance and runs before the creates. */
+function rank(action) {
+    if (action.kind === "delete")
+        return 0;
+    if (action.kind === "create")
+        return 2;
+    const slower = action.kind === "update" && action.changes.some((c) => c.field === "intervalSeconds" && typeof c.from === "number" && c.to > c.from);
+    return slower ? 1 : 3;
+}
+export async function applyPlan(client, plan) {
+    const ordered = [...plan.actions].filter((a) => a.kind !== "noop").sort((a, b) => rank(a) - rank(b));
     const steps = [];
     let failed = false;
     for (const action of ordered) {
@@ -38,7 +47,7 @@ export async function applyPlan(client, plan, opts) {
             continue;
         }
         try {
-            await runAction(client, action, opts);
+            await runAction(client, action);
             steps.push({ action, status: "applied" });
         }
         catch (err) {
@@ -48,12 +57,22 @@ export async function applyPlan(client, plan, opts) {
     }
     return { steps, ok: !failed };
 }
-async function runAction(client, action, opts) {
+async function runAction(client, action) {
     switch (action.kind) {
         case "create":
             await apiRequest(client, { method: "POST", path: "/checks", body: createBody(action.desired) });
             return;
         case "update":
+            // url and interval go first and together: the API checks both before it
+            // saves either, so a refusal leaves the monitor as it was.
+            if (action.patchUrl || action.patchInterval) {
+                const body = {};
+                if (action.patchUrl)
+                    body.url = action.desired.url;
+                if (action.patchInterval)
+                    body.intervalSeconds = action.desired.intervalSeconds;
+                await apiRequest(client, { method: "PATCH", path: `/checks/${encodeURIComponent(action.id)}`, body });
+            }
             if (action.patchRegions) {
                 await apiRequest(client, { method: "PATCH", path: `/checks/${encodeURIComponent(action.id)}`, body: { regions: desiredRegions(action.desired) } });
             }
@@ -63,13 +82,6 @@ async function runAction(client, action, opts) {
             if (action.patchAssertions) {
                 await apiRequest(client, { method: "PATCH", path: `/checks/${encodeURIComponent(action.id)}/assertions`, body: assertionsBody(action.desired) });
             }
-            return;
-        case "replace":
-            if (!opts.allowReplace) {
-                throw new CliError(`check "${action.name}" needs to be deleted and recreated (url/intervalSeconds have no edit endpoint); re-run with --allow-replace to accept losing its history.`);
-            }
-            await apiRequest(client, { method: "DELETE", path: `/checks/${encodeURIComponent(action.id)}` });
-            await apiRequest(client, { method: "POST", path: "/checks", body: createBody(action.desired) });
             return;
         case "delete":
             await apiRequest(client, { method: "DELETE", path: `/checks/${encodeURIComponent(action.id)}` });
