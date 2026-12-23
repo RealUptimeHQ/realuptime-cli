@@ -35,7 +35,7 @@ half is served at https://realuptime.io/.well-known/cosign.pub:
 ```bash
 curl -fsSLO https://realuptime.io/.well-known/cosign.pub
 cosign verify-blob --key cosign.pub --signature SHA256SUMS.sig SHA256SUMS
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
 ```
 
 ## Use
