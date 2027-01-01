@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2 (2027-01-01)
+
+
+### Bug Fixes
+
+* terraform export skips components without a check (ENG-247)
+
 ## 0.5.1 (2026-12-23)
 
 

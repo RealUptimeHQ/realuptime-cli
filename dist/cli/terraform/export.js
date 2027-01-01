@@ -41,7 +41,7 @@ export function buildTerraformExport(input) {
     for (const page of input.statusPages) {
         allComponents.push(...(input.componentsByStatusPageId.get(page.id) ?? []));
     }
-    const builtComponents = buildComponents(allComponents, statusPageAddressById, checkAddressById);
+    const { components: builtComponents, skipped: skippedComponents } = buildComponents(allComponents, statusPageAddressById, checkAddressById);
     const { channels: builtChannels, variables, skipped: skippedChannels } = buildChannels(input.channels);
     const files = [];
     files.push({
@@ -114,6 +114,6 @@ ${importCommands.join("\n")}
         files,
         importCommands,
         counts: { checks: builtChecks.length, statusPages: builtStatusPages.length, components: builtComponents.length, channels: builtChannels.length },
-        skipped: [...skippedChecks, ...skippedChannels],
+        skipped: [...skippedChecks, ...skippedComponents, ...skippedChannels],
     };
 }

@@ -89,8 +89,12 @@ export function buildStatusPages(rows) {
  * the literal id otherwise -- e.g. a component publishing a `tcp` check,
  * which `buildChecks` skipped, still needs a valid `check_id`. */
 export function buildComponents(rows, statusPageAddressById, checkAddressById) {
-    const addresses = dedupeIdentifiers(rows.map((row) => sanitizeIdentifier(row.display_name)));
-    return rows.map((row, index) => {
+    const checkRows = rows.filter((row) => row.check_id !== null);
+    const skipped = rows
+        .filter((row) => row.check_id === null)
+        .map((row) => ({ name: row.display_name, type: "component without a check", reason: "the provider's realuptime_status_page_component resource requires check_id" }));
+    const addresses = dedupeIdentifiers(checkRows.map((row) => sanitizeIdentifier(row.display_name)));
+    const components = checkRows.map((row, index) => {
         const address = addresses[index];
         const pageAddress = statusPageAddressById.get(row.status_page_id);
         const checkAddress = checkAddressById.get(row.check_id);
@@ -103,6 +107,7 @@ export function buildComponents(rows, statusPageAddressById, checkAddressById) {
         const block = renderBlock(`resource "realuptime_status_page_component" "${address}"`, [group]);
         return { address, id: row.id, block, importId: `${row.status_page_id}/${row.id}` };
     });
+    return { components, skipped };
 }
 /** `realuptime_notification_channel`. The API never returns a channel's
  * credential (write-only by design), so every config field becomes a
